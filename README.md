@@ -1,57 +1,28 @@
-# RentHub · CSE327 Group 3
+# RentHub for Render
 
-RentHub is an equipment rental marketplace with a browser interface and a terminal interface. Both run the same C++20 application code and use the same XAMPP MySQL database, stored in real tables that follow the proposal ER diagram (see [XAMPP Database.md](XAMPP%20Database.md)). The C++ web server renders HTML, and CSS styles the pages.
+This is the C++20 website deployment for the CSE327 project. It uses a dedicated MySQL-compatible database on TiDB Cloud. The local XAMPP project and its data are separate.
 
-| Member | Student ID |
-| --- | --- |
-| Aisha Abedin | 2412011042 |
-| Sumaiya Chowdhury Sumo | 2411300642 |
-| Salman Kabir | 2412347042 |
+## First deployment
 
-## Build and run
+1. In TiDB Cloud, choose a free Starter instance with MySQL compatibility. Choose Singapore if available, or the same region as the Render service. Use a fresh instance for the course. Do not import personal records from XAMPP.
+2. Create an empty database named `renthub` and use a dedicated database user with permissions for its tables. The first run creates the tables. Copy the hostname, SQL port, username and password from Connect. Keep passwords in the provider dashboards.
+3. In Render, choose New → Blueprint and connect only the private deployment repository. Select the branch containing `render.yaml`. Verify the free plan and name `renthub`. Check the assigned hostname before proceeding. This build refuses to serve a different public hostname.
+4. Enter `RENTHUB_DB_HOST` as a hostname without a protocol or port. Enter the complete `RENTHUB_DB_USER` including any prefix and provide `RENTHUB_DB_PASSWORD`. The configured SQL port is 4000. If the connection screen specifies another port, update `RENTHUB_DB_PORT` first. TLS certificate and hostname verification are mandatory.
+5. Render supplies PORT, RENDER_EXTERNAL_HOSTNAME and the generated secret RENTHUB_INITIAL_ADMIN_PASSWORD. The first successful startup uses this secret to create the admin account. Store it in a password manager. Replacing this variable does not change an existing password.
+6. Test /healthz, then sign in at /account as admin. Check a business application, approval, category search, checkout and a restart with fictional test data. Sessions are held in memory, so sign in again after restarts.
 
-Install a C++20 compiler, CMake and OpenSSL 3, and start **MySQL in the XAMPP Control Panel**. No MySQL driver is needed: the project includes a small client in `src/storage/mysql`. Python 3 runs the end-to-end acceptance checks. The project includes [cpp-httplib v0.68.0](https://github.com/yhirose/cpp-httplib/releases/tag/v0.68.0) under `third_party/cpp-httplib`.
+## Runtime
 
-On Windows (MSYS2 UCRT64 + XAMPP), run these from this folder after starting MySQL in XAMPP:
+The Dockerfile builds the C++ website with Ubuntu 24.04, OpenSSL 3 and the MySQL client library. The runtime runs as an unprivileged user. No local SQL dump, terminal setup utility, passwords or account files are included. Keep this as a single instance. The application reads a complete snapshot per request and serializes updates, so the database and web server should be close together. A free service may sleep between visits.
 
-```powershell
-cmake -S . -B build -G Ninja
-cmake --build build
-.\build\renthub.exe --setup-admin renthub
-.\build\renthub_web.exe renthub 8080
-```
+## Category photo credits
+Photos from [Unsplash](https://unsplash.com/license) are stored in `public/images/categories/`.
 
-Open [RentHub in your browser](http://127.0.0.1:8080). Sign in as **admin** with the password you chose during setup. Customers and business owners can create accounts from the website. The `renthub` database and its tables are created automatically; open phpMyAdmin (http://localhost/phpmyadmin) to see the rows.
-
-XAMPP defaults are used (127.0.0.1, port 3306, user root, no password). To change them, set `RENTHUB_DB_HOST`, `RENTHUB_DB_PORT`, `RENTHUB_DB_USER` or `RENTHUB_DB_PASSWORD` before running.
-
-Run the terminal interface with the same database name.
-
-```powershell
-.\build\renthub.exe renthub
-```
-
-Both applications share committed data. The terminal loads the database when it starts. If another session saves changes while the terminal is open, restart the terminal when it reports a newer database revision. The website reloads the latest rows on each request and uses optimistic writes (the `renthub_meta.revision` counter) to detect conflicts. The web server binds to localhost for the demo.
-
-## Demonstrate the rental workflow
-
-1. Choose **Create account → Business owner**. Enter the account identifier, password, business name and address. The form shows the fixed BDT 1,000 monthly fee and submits the business for review.
-2. As admin, open **Applications**, approve the business and save the decision. The owner can publish immediately. **Listings** gives the admin a read-only inventory view.
-3. As owner, open **Inventory → Add an equipment listing**. Enter rates, unit count, pickup branch and category. Choose manual or instant booking confirmation.
-4. Register as a customer for immediate access. Choose a category and a business, or search by any word across businesses. Check dates, get a quote and add the rental to the cart before placing the order.
-5. Review the booking as the owner. Record the direct payment, verify the customer's identification at pickup, and record the handover.
-6. Record the return, inspect the units, and record any deposit return or late settlement. Open the Unit Passport and rental receipt to show the resulting records. The browser also exposes cancellation, extension requests, disputes, audit records, and daily availability review.
-
-The owner records money received directly from the customer. The platform fee is displayed at signup. Collection takes place outside RentHub. Previously issued subscription invoices remain accessible.
-
-## Test and trace the implementation
-
-```sh
-ctest --test-dir build --output-on-failure
-```
-
-The CTest suite covers the six patterns, booking rules, a terminal rental lifecycle, and a web lifecycle with simultaneous checkout and shared database access. See the [terminal walkthrough](Terminal%20Guide.md), the [six C++ patterns](Project%20Documents/Design%20Pattern.md), and the [proposal architecture update](Project%20Documents/Proposal%20Architecture%20Update.md).
-
-The browser entry point is [src/web/main.cpp](src/web/main.cpp). The terminal entry point is [src/main.cpp](src/main.cpp). Both use the services under `src/access`, `src/business`, `src/activity`, `src/billing`, and `src/storage`.
-
-[Group GitHub repository](https://github.com/nexbytee03/RentHub)
+File | Photographer and original photo
+--- | ---
+cameras.jpg | [Michael Soledad](https://unsplash.com/photos/black-sony-camera-with-tripod-5vzFrfYJruA)
+projectors.jpg | [Projector1](https://unsplash.com/photos/a-white-projector-sitting-on-top-of-a-wooden-table-0VRMfiXG7Qk)
+audio.jpg | [Henry Kobutra](https://unsplash.com/photos/a-close-up-of-a-microphone-on-a-stand-E732SpghaMs)
+sports.jpg | [Kateryna Hliznitsova](https://unsplash.com/photos/a-tennis-racket-and-two-tennis-balls-on-a-tennis-court-DNgXjCaKf74)
+bicycles.jpg | [Teo Zac](https://unsplash.com/photos/a-bicycle-leaning-against-a-white-brick-wall-DQlsy191YxM)
+computer.jpg | [Sandisk](https://unsplash.com/photos/portable-ssd-coffee-and-stationery-on-a-grid-mat--oFU4FKenNI)

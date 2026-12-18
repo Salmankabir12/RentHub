@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: renthub
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /healthz
+    autoDeployTrigger: "off"
+    envVars:
+      - key: RENTHUB_DB_HOST
+        sync: false
+      - key: RENTHUB_DB_PORT
+        value: "4000"
+      - key: RENTHUB_DB_USER
+        sync: false
+      - key: RENTHUB_DB_PASSWORD
+        sync: false
+      - key: RENTHUB_INITIAL_ADMIN_PASSWORD
+        generateValue: true

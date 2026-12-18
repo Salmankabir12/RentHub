@@ -8,9 +8,7 @@
 #include <type_traits>
 #include <vector>
 
-// Minimal MySQL / MariaDB client that speaks the client/server protocol directly
-// over TCP, so the project needs no extra driver: XAMPP's MySQL (MariaDB) is enough.
-// Supports mysql_native_password (XAMPP default) and the caching_sha2_password fast path.
+// Cloud deployment uses the MySQL client library and verifies the server certificate.
 namespace db {
 
 struct ConnectionConfig {
@@ -86,17 +84,10 @@ public:
     bool broken() const {return isBroken;}
 
 private:
-    std::intptr_t sock=-1;
-    std::uint8_t sequence=0;
+    struct Connection;
+    std::unique_ptr<Connection> connection;
     bool isBroken=false;
-
-    void connectSocket(const std::string& host,int port);
-    void readExact(std::uint8_t* buffer,std::size_t size);
-    void writeAll(const std::uint8_t* buffer,std::size_t size);
-    std::vector<std::uint8_t> readPacket();
-    void writePacket(const std::vector<std::uint8_t>& payload);
-    void authenticate(const ConnectionConfig& config);
-    [[noreturn]] void throwServerError(const std::vector<std::uint8_t>& packet);
+    [[noreturn]] void fail();
 };
 
 } // namespace db

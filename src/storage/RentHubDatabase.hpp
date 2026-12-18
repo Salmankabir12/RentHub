@@ -7,7 +7,7 @@
 #include <memory>
 #include <sstream>
 
-// Stores RentHub in real MySQL / MariaDB tables (XAMPP). Replaces the old one-row SQLite snapshot.
+// Stores RentHub in MySQL-compatible tables on TiDB Cloud.
 //
 // - The constructor connects, creates the database and tables on first use, and reads every table.
 // - snapshot() hands those rows to RentHubState::restore() in the format it already validates,
@@ -16,7 +16,7 @@
 //   keeps the same optimistic locking as before: if another terminal or web request saved first,
 //   this session gets the same "saved newer data" error instead of overwriting it.
 //
-// Connection settings default to XAMPP (127.0.0.1:3306, user root, no password) and can be changed
+// The deployment uses a verified TLS connection configured
 // with the environment variables RENTHUB_DB_HOST, RENTHUB_DB_PORT, RENTHUB_DB_USER, RENTHUB_DB_PASSWORD.
 class RentHubDatabase {
     db::ConnectionConfig config;
@@ -56,7 +56,10 @@ public:
             throw std::invalid_argument("Database name must use 1-64 letters, digits or underscores");
         db::ConnectionConfig result;
         result.host = setting("RENTHUB_DB_HOST", "127.0.0.1");
-        result.port = std::atoi(setting("RENTHUB_DB_PORT", "3306").c_str());
+        const auto port = setting("RENTHUB_DB_PORT", "4000");
+        if (port.empty() || port.size()>5 || port.find_first_not_of("0123456789")!=std::string::npos ||
+            std::stoi(port)<1 || std::stoi(port)>65535) throw std::invalid_argument("Invalid database port");
+        result.port = std::stoi(port);
         result.user = setting("RENTHUB_DB_USER", "root");
         result.password = setting("RENTHUB_DB_PASSWORD", "");
         result.database = name;
@@ -322,7 +325,7 @@ inline std::string RentHubDatabase::readTables() {
     using tables::seconds;
     using tables::value;
     auto& c = link();
-    c.query("START TRANSACTION WITH CONSISTENT SNAPSHOT"); // every SELECT sees the same saved moment
+    c.query("START TRANSACTION"); // every SELECT sees the same saved moment
     struct Finish {
         db::MySqlConnection& c;
         ~Finish() { try { if (!c.broken()) c.query("COMMIT"); } catch (...) {} }

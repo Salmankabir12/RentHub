@@ -1,6 +1,7 @@
 #include "Admin.hpp"
 #include <openssl/crypto.h>
 #include <filesystem>
+#include <cstdlib>
 #include <iostream>
 #include <mutex>
 #include <thread>
@@ -51,7 +52,7 @@ class WebServer {
         do { id = token(); } while (sessions.contains(id));
         auto& session = sessions.emplace(id, Session{std::move(account), token(), {}, std::chrono::steady_clock::now()})
             .first->second;
-        response.set_header("Set-Cookie", "renthub_session=" + id + "; Path=/; HttpOnly; SameSite=Lax");
+        response.set_header("Set-Cookie", "renthub_session=" + id + "; Path=/; Secure; HttpOnly; SameSite=Lax");
         return session;
     }
 
@@ -111,7 +112,7 @@ class WebServer {
         if (!actor) throw WebError(401, "Sign in to continue.");
         if (action == "logout") {
             sessions.erase(id);
-            response.set_header("Set-Cookie", "renthub_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0");
+            response.set_header("Set-Cookie", "renthub_session=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0");
             response.set_redirect("/", 303);
             return;
         }
@@ -270,20 +271,34 @@ public:
 int main(int argc, char** argv) {
     using namespace std::chrono_literals;
     namespace rw = renthub::web;
-    if (argc > 3) {
-        std::cerr << "Usage: renthub_web [database-name] [local-port]\n";
-        return 1;
-    }
     try {
-        const std::string database = argc > 1 ? argv[1] : "renthub";
-        const std::string portText = argc > 2 ? argv[2] : "8080";
+        const auto required = [](const char* name) -> std::string {
+            const auto* value = std::getenv(name);
+            if (!value || !*value) throw std::runtime_error(std::string("Missing variable ") + name);
+            return value;
+        };
+        const auto hostName = required("RENDER_EXTERNAL_HOSTNAME");
+        if (hostName != "renthub.onrender.com" && hostName != "localhost")
+            throw std::runtime_error("Unexpected hostname. Verify the assigned Render address before publishing.");
+        const auto database = std::string("renthub");
+        required("RENTHUB_DB_HOST");
+        required("RENTHUB_DB_USER");
+        required("RENTHUB_DB_PASSWORD");
+        const auto portText = required("PORT");
         int port = 0;
         const auto [end, error] = std::from_chars(portText.data(), portText.data() + portText.size(), port);
         if (error != std::errc{} || end != portText.data() + portText.size() || port < 1024 || port > 65535)
-            throw std::invalid_argument("Choose a local port between 1024 and 65535.");
+            throw std::invalid_argument("Invalid PORT.");
 #ifndef _WIN32
         ::umask(0077);
 #endif
+        {
+            rw::Project initial(database);
+            if (!AccountRegistry::instance().find("admin")) {
+                initial.state.access.setupAdmin(required("RENTHUB_INITIAL_ADMIN_PASSWORD"));
+                initial.save();
+            }
+        }
         rw::WebServer app(database);
         app.refresh();
         httplib::Server server;
@@ -297,17 +312,22 @@ int main(int argc, char** argv) {
             {"Referrer-Policy", "same-origin"},
         });
         server.set_payload_max_length(16384);
+        server.Get("/healthz", [](const httplib::Request&, httplib::Response& response) {
+            response.set_content("ok", "text/plain");
+        });
+        const bool localTest = hostName == "localhost";
         const auto suffix = ":" + std::to_string(port);
         server.set_pre_routing_handler([&](const httplib::Request& request, httplib::Response& response) {
             const auto host = request.get_header_value("Host");
-            if (host == "127.0.0.1" + suffix || host == "localhost" + suffix)
+            if (request.path == "/healthz" || host == hostName || host == hostName + ":443" ||
+                (localTest && (host == "127.0.0.1" + suffix || host == "localhost" + suffix)))
                 return httplib::Server::HandlerResponse::Unhandled;
             response.status = 403;
-            response.set_content("Open RentHub on its local address.", "text/plain");
+            response.set_content("Unexpected host.", "text/plain");
             return httplib::Server::HandlerResponse::Handled;
         });
         app.routes(server);
-        if (!server.bind_to_port("127.0.0.1", port))
+        if (!server.bind_to_port(localTest ? "127.0.0.1" : "0.0.0.0", port))
             throw std::runtime_error("Could not open the requested port.");
         std::jthread daily([&](std::stop_token stop) {
             while (!stop.stop_requested()) {
@@ -319,7 +339,7 @@ int main(int argc, char** argv) {
                 }
             }
         });
-        std::cout << "RentHub is running at http://127.0.0.1:" << port << std::endl;
+        std::cout << "RentHub listening on port " << port << std::endl;
         return server.listen_after_bind() ? 0 : 1;
     } catch (const std::exception& error) {
         std::cerr << "RentHub: " << error.what() << '\n';
