@@ -278,7 +278,7 @@ int main(int argc, char** argv) {
             return value;
         };
         const auto hostName = required("RENDER_EXTERNAL_HOSTNAME");
-        if (hostName != "renthub.onrender.com" && hostName != "localhost")
+        if (hostName != "renthub327.onrender.com" && hostName != "localhost")
             throw std::runtime_error("Unexpected hostname. Verify the assigned Render address before publishing.");
         const auto database = std::string("renthub");
         required("RENTHUB_DB_HOST");
